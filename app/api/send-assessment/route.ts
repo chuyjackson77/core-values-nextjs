@@ -120,7 +120,7 @@ async function upsertSystemeContact(
     const createResponse = await fetch('https://api.systeme.io/api/contacts', {
       method: 'POST',
       headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: userProfile.email, firstName, lastName, fields, tags }),
+      body: JSON.stringify({ email: userProfile.email, firstName, lastName, fields }),
     });
 
     if (!createResponse.ok) {
@@ -130,6 +130,14 @@ async function upsertSystemeContact(
 
     const createData = await createResponse.json();
     console.log('Systeme.io create response:', JSON.stringify(createData));
+
+    // Tags can't be set in the create call, so apply them by ID like the update path does
+    if (createData?.id) {
+      await applyTags(apiKey, createData.id, tags);
+    } else {
+      console.error('Systeme.io: create response had no contact id, tags not applied');
+    }
+
     return 'created';
   }
 }
@@ -154,10 +162,22 @@ async function applyTags(apiKey: string, contactId: number, tags: { name: string
   const allTags: { id: number; name: string }[] = tagsListData?.items || [];
 
   for (const tag of tags) {
-    const match = allTags.find(t => t.name === tag.name);
+    let match = allTags.find(t => t.name === tag.name);
     if (!match) {
-      console.error(`Systeme.io: tag "${tag.name}" not found in account — skipping`);
-      continue;
+      // Tag doesn't exist yet (e.g. a new "interested-..." tag) — create it
+      const createTagRes = await fetch('https://api.systeme.io/api/tags', {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: tag.name }),
+      });
+      if (!createTagRes.ok) {
+        const error = await createTagRes.text();
+        console.error(`Systeme.io: could not create tag "${tag.name}": ${createTagRes.status} ${error}`);
+        continue;
+      }
+      match = await createTagRes.json();
+      console.log(`Systeme.io: created tag "${tag.name}" (id ${match?.id})`);
+      if (!match?.id) continue;
     }
 
     const res = await fetch(`https://api.systeme.io/api/contacts/${contactId}/tags`, {

@@ -134,7 +134,12 @@ export function StepRenderer(props: StepRendererProps) {
             setters.setSelectedCoachingPackage(selectedPackage);
             onNavigateToStep('profile');
           }}
-          onExploreResources={() => onNavigateToStep('thankyou')}
+          onExploreResources={() => {
+            // Send these finishers through the contact form too, so their results
+            // reach Cory's inbox and Systeme.io instead of being lost.
+            setters.setSelectedCoachingPackage('Digital Resources');
+            onNavigateToStep('profile');
+          }}
           onBack={() => onNavigateToStep('results')}
         />
       );
